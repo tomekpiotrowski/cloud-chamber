@@ -100,7 +100,7 @@ pub enum EventKind {
     Other,
 }
 
-/// A connection to Proton Drive limited to reading.
+/// A connection to Proton Drive.
 #[derive(Clone)]
 pub struct DriveClient(Arc<Connection>);
 
@@ -127,7 +127,11 @@ impl Drop for Connection {
 }
 
 impl DriveClient {
-    pub async fn connect(session: SessionManager, cache_path: &Path) -> Result<Self, Error> {
+    pub async fn connect(
+        session: SessionManager,
+        cache_path: &Path,
+        client_uid: Option<&str>,
+    ) -> Result<Self, Error> {
         let addresses = session.addresses().await?;
         let current = session.session().await;
         let cache_path = cache_path.to_str().ok_or(Error::InvalidPath)?;
@@ -137,7 +141,7 @@ impl DriveClient {
         let handle: i64 = bridge
             .value_at(
                 registration.handle,
-                create_request(API_URL, Some(cache_path), current.cache_key()),
+                create_request(API_URL, Some(cache_path), current.cache_key(), client_uid),
             )
             .await?
             .filter(|handle| *handle != 0)
@@ -419,11 +423,17 @@ fn download_error(error: Error) -> Error {
     }
 }
 
-fn create_request(base_url: &str, cache_path: Option<&str>, cache_key: &[u8; 32]) -> Payload {
+pub(crate) fn create_request(
+    base_url: &str,
+    cache_path: Option<&str>,
+    cache_key: &[u8; 32],
+    client_uid: Option<&str>,
+) -> Payload {
     Payload::DriveClientCreate(DriveClientCreateRequest {
         base_url: Some(base_url.into()),
         http_client: Some(http_callbacks()),
         client_options: Some(ProtonDriveClientOptions {
+            uid: client_uid.map(str::to_owned),
             bindings_language: Some("Rust".into()),
             block_transfer_parallelism: Some(4),
             ..ProtonDriveClientOptions::default()
@@ -590,6 +600,10 @@ fn convert_event(event: SdkEvent) -> DriveEvent {
     }
 }
 
+mod writing;
+
+pub use writing::{Uploaded, media_type};
+
 #[cfg(test)]
 mod conversion_tests;
 
@@ -597,10 +611,17 @@ mod conversion_tests;
 mod reading_tests;
 
 #[cfg(test)]
+mod writing_tests;
+
+#[cfg(test)]
 mod tests {
     use lets_expect::lets_expect;
     use tempfile::tempdir;
 
+    use super::writing::{
+        available_name_request, create_folder_request, move_node_request, trash_request,
+        upload_file_request, upload_revision_request,
+    };
     use super::{API_URL, Bridge, DriveClientFreeRequest, Error, Payload, create_request};
 
     const TEST_CACHE_KEY: [u8; 32] = [1; 32];
@@ -611,7 +632,12 @@ mod tests {
         let directory = tempdir().unwrap();
         let database = directory.path().join("metadata");
         let bridge = Bridge::new();
-        let request = create_request(API_URL, database.to_str(), &TEST_CACHE_KEY);
+        let request = create_request(
+            API_URL,
+            database.to_str(),
+            &TEST_CACHE_KEY,
+            Some("11111111-2222-4333-8444-555555555555"),
+        );
         let handle: i64 = bridge.value(request).await?;
         let created = database.is_file();
         let free = Payload::DriveClientFree(DriveClientFreeRequest {
@@ -622,8 +648,47 @@ mod tests {
     }
 
     async fn rejected_client() -> Result<i64, Error> {
-        let request = create_request("https://drive-api.proton.me", None, &TEST_CACHE_KEY);
+        let request = create_request("https://drive-api.proton.me", None, &TEST_CACHE_KEY, None);
         Bridge::new().value(request).await
+    }
+
+    /// Send a write request against an invalid client handle and verify the
+    /// native library rejects it cleanly while the cancellation token is freed.
+    async fn rejected_write_request(kind: &str) -> Result<(), Error> {
+        let bridge = Bridge::new();
+        let token = bridge.create_cancellation_token().await?;
+        let handle = token.0;
+        let payload = match kind {
+            "upload_file" => upload_file_request(
+                Some(0),
+                "vol~parent",
+                "file.txt",
+                "text/plain",
+                10,
+                None,
+                handle,
+            ),
+            "upload_revision" => {
+                upload_revision_request(Some(0), "vol~file~rev", 10, None, handle)
+            }
+            "create_folder" => create_folder_request(Some(0), "vol~parent", "folder", handle),
+            "move_node" => move_node_request(
+                Some(0),
+                "vol~node",
+                "vol~parent",
+                "old",
+                "vol~parent",
+                "new",
+                handle,
+            ),
+            "trash" => trash_request(Some(0), "vol~node", handle),
+            "available_name" => available_name_request(Some(0), "vol~parent", "file.txt", handle),
+            _ => unreachable!(),
+        };
+        let result = bridge.empty(payload).await;
+        let freed = bridge.free_cancellation_token(token).await;
+        freed?;
+        result
     }
 
     lets_expect! { #tokio_test
@@ -633,6 +698,15 @@ mod tests {
 
         expect(rejected_client().await) as a_request_the_library_rejects {
             to match_pattern!(Err(Error::Library { .. }))
+        }
+
+        expect(rejected_write_request(kind).await) as a_write_request_with_an_invalid_client {
+            when(kind = "upload_file") as uploading_a_new_file to match_pattern!(Err(Error::Library { .. }))
+            when(kind = "upload_revision") as uploading_a_revision to match_pattern!(Err(Error::Library { .. }))
+            when(kind = "create_folder") as creating_a_folder to match_pattern!(Err(Error::Library { .. }))
+            when(kind = "move_node") as moving_a_node to match_pattern!(Err(Error::Library { .. }))
+            when(kind = "trash") as trashing_a_node to match_pattern!(Err(Error::Library { .. }))
+            when(kind = "available_name") as asking_for_an_available_name to match_pattern!(Err(Error::Library { .. }))
         }
     }
 }

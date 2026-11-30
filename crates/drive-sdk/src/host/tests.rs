@@ -532,8 +532,8 @@ lets_expect! { #tokio_test
 
         when(verb = "HEAD") as it_asks_for_headers to be_true
         when(verb = "POST") as it_posts to be_true
-        when(verb = "PUT") as it_puts to be_false
-        when(verb = "DELETE") as it_deletes to be_false
+        when(verb = "PUT") as it_puts to be_true
+        when(verb = "DELETE") as it_deletes to be_true
         when(verb = "PATCH") as it_patches to be_false
         when(verb = "") as it_has_no_method to be_false
 
@@ -541,14 +541,14 @@ lets_expect! { #tokio_test
             let verb = "POST";
             let kind = HttpRequestType::StorageUpload;
 
-            to be_false
+            to be_true
         }
 
         when it_uploads_a_small_file {
             let verb = "POST";
             let kind = HttpRequestType::SmallUpload;
 
-            to be_false
+            to be_true
         }
     }
 

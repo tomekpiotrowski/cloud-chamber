@@ -1,8 +1,13 @@
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use drive_sdk::Revision;
 use lets_expect::lets_expect;
 
-use super::{INodeNo, Node, NodeKind, Tree, visible_name};
+use super::{INodeNo, LocalAttrs, Node, NodeKind, Tree, local_id, visible_name};
+
+fn at(secs: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(secs)
+}
 
 fn folder(id: &str, parent: Option<&str>, name: &str) -> Node {
     Node {
@@ -13,6 +18,23 @@ fn folder(id: &str, parent: Option<&str>, name: &str) -> Node {
         created: UNIX_EPOCH,
         trashed: false,
         kind: NodeKind::Folder,
+    }
+}
+
+fn file(id: &str, parent: &str, name: &str, rev: &str, size: u64) -> Node {
+    Node {
+        id: id.to_owned(),
+        parent: Some(parent.to_owned()),
+        name: Some(name.to_owned()),
+        event_scope: "scope".into(),
+        created: UNIX_EPOCH,
+        trashed: false,
+        kind: NodeKind::File(Revision {
+            id: rev.to_owned(),
+            claimed_size: Some(size),
+            storage_size: size + 20,
+            modified: Some(at(10)),
+        }),
     }
 }
 
@@ -113,6 +135,107 @@ lets_expect! {
 
         tree.replace_listing(INodeNo::ROOT, vec![folder("from", Some("root"), "From")]);
         expect(tree.inode("from")) to equal(Some(inode))
+    }
+
+    story binding_a_local_entry_keeps_its_inode {
+        let mut tree = listed();
+        let (inode, _) = tree.insert_local("q1", "root", "draft.txt", 12, at(50));
+        expect(tree.listings[&INodeNo::ROOT].get("draft.txt")) to equal(Some(&inode))
+        expect(tree.inode(&local_id("q1"))) to equal(Some(inode))
+
+        let uploaded = file("real-1", "root", "draft.txt", "rev-1", 12);
+        tree.bind(&local_id("q1"), uploaded);
+
+        expect(tree.inode(&local_id("q1"))) to be_none
+        expect(tree.inode("real-1")) to equal(Some(inode))
+        expect(tree.listings[&INodeNo::ROOT].get("draft.txt")) to equal(Some(&inode))
+        expect(tree.pending_attrs("real-1")) to be_none
+    }
+
+    story binding_after_an_event_already_delivered_the_node_merges_inodes {
+        let mut tree = listed();
+        let (local_inode, _) = tree.insert_local("q1", "root", "draft.txt", 12, at(50));
+        let uploaded = file("real-1", "root", "draft.txt", "rev-1", 12);
+        tree.upsert(uploaded.clone());
+        tree.bind(&local_id("q1"), uploaded);
+
+        expect(tree.inode("real-1")) to equal(Some(local_inode))
+        expect(tree.listings[&INodeNo::ROOT].get("draft.txt")) to equal(Some(&local_inode))
+    }
+
+    story rereading_a_listing_keeps_local_entries {
+        let mut tree = listed();
+        let (local_inode, _) = tree.insert_local("q1", "root", "pending.txt", 7, at(60));
+        tree.replace_listing(
+            INodeNo::ROOT,
+            vec![file("remote-1", "root", "remote.txt", "rev-1", 5)],
+        );
+
+        expect(tree.listings[&INodeNo::ROOT].get("pending.txt")) to equal(Some(&local_inode))
+        expect(tree.listings[&INodeNo::ROOT].contains_key("remote.txt")) to be_true
+    }
+
+    story event_on_a_file_with_a_pending_version_keeps_local_attributes {
+        let mut tree = Tree::new(root());
+        tree.replace_listing(
+            INodeNo::ROOT,
+            vec![file("doc", "root", "doc.txt", "rev-1", 5)],
+        );
+        tree.set_pending_attrs("doc", 99, at(100));
+
+        // Remote event arrives updating the base revision and remote size.
+        tree.upsert(file("doc", "root", "doc.txt", "rev-2", 42));
+
+        let inode = tree.inode("doc").unwrap();
+        let base = &tree.nodes[&inode];
+        expect(matches!(&base.kind, NodeKind::File(rev) if rev.id == "rev-2")) to be_true
+        expect(tree.pending_attrs("doc")) to equal(Some(LocalAttrs { size: 99, modified: at(100) }))
+    }
+
+    story removing_a_folder_removes_local_entries_inside_it {
+        let mut tree = listed();
+        let folder_inode = tree.inode("from").unwrap();
+        let (local_inode, _) = tree.insert_local("q1", "from", "inside.txt", 3, at(20));
+        expect(tree.has_children(folder_inode)) to be_true
+
+        tree.remove("from");
+
+        expect(tree.nodes.contains_key(&folder_inode)) to be_false
+        expect(tree.nodes.contains_key(&local_inode)) to be_false
+        expect(tree.inode(&local_id("q1"))) to be_none
+        expect(tree.pending_attrs(&local_id("q1"))) to be_none
+    }
+
+    story pending_move_is_honored_across_folder_rereads_and_recovery {
+        let mut tree = Tree::new(root());
+        tree.insert_pending_move(
+            "n1",
+            "rev-1",
+            "to",
+            "renamed.txt",
+            LocalAttrs {
+                size: 12,
+                modified: at(40),
+            },
+        );
+        tree.replace_listing(
+            INodeNo::ROOT,
+            vec![
+                folder("from", Some("root"), "from"),
+                folder("to", Some("root"), "to"),
+            ],
+        );
+        let from_inode = tree.inode("from").unwrap();
+        let to_inode = tree.inode("to").unwrap();
+        let moved_inode = tree.inode("n1").unwrap();
+
+        // Proton still reports n1 inside `from` under its old name.
+        tree.replace_listing(from_inode, vec![file("n1", "from", "old.txt", "rev-1", 12)]);
+        tree.replace_listing(to_inode, Vec::new());
+
+        expect(tree.listings[&from_inode].contains_key("old.txt")) to be_false
+        expect(tree.listings[&to_inode].get("renamed.txt")) to equal(Some(&moved_inode))
+        expect(tree.has_children(to_inode)) to be_true
     }
 
     expect(visible_name(&node)) as the_name_shown {

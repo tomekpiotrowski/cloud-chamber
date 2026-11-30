@@ -25,8 +25,7 @@ use crate::proto::account_request::Payload as AccountRequestKind;
 use crate::proto::response::Result as Reply;
 use crate::proto::{
     AccountRequest, Address as SdkAddress, AddressKey as SdkAddressKey, Error as SdkError,
-    ErrorDomain, HttpClient, HttpHeader, HttpRequest, HttpRequestType, HttpResponse, LogEvent,
-    RepeatedBytesValue,
+    ErrorDomain, HttpClient, HttpHeader, HttpRequest, HttpResponse, LogEvent, RepeatedBytesValue,
 };
 
 const REQUEST_CHUNK: i32 = 64 * 1024;
@@ -319,7 +318,6 @@ impl PreparedRequest {
     /// Every request sent carries the session, so this is what keeps it with
     /// Proton. `api` is Proton's own server except in tests.
     async fn new(request: HttpRequest, api: &Url) -> Result<Self, Error> {
-        let kind = request.r#type();
         let url = Url::parse(request.url.as_deref().unwrap_or_default())
             .map_err(|_| Error::UnexpectedReply)?;
         if !is_proton_url(&url) && url.origin() != api.origin() {
@@ -328,12 +326,10 @@ impl PreparedRequest {
         }
         let method = Method::from_bytes(request.method.as_deref().unwrap_or_default().as_bytes())
             .map_err(|_| Error::UnexpectedReply)?;
-        if !matches!(method, Method::GET | Method::HEAD | Method::POST)
-            || matches!(
-                kind,
-                HttpRequestType::StorageUpload | HttpRequestType::SmallUpload
-            )
-        {
+        if !matches!(
+            method,
+            Method::GET | Method::HEAD | Method::POST | Method::PUT | Method::DELETE
+        ) {
             return Err(Error::UnexpectedReply);
         }
         let mut headers = HeaderMap::new();

@@ -8,7 +8,9 @@ mod proto {
 }
 
 pub use bridge::{Bridge, CancellationToken};
-pub use client::{DriveClient, DriveEvent, EventKind, Node, NodeKind, Revision};
+pub use client::{
+    DriveClient, DriveEvent, EventKind, Node, NodeKind, Revision, Uploaded, media_type,
+};
 
 use account::Error as AccountError;
 use prost::{DecodeError, EncodeError};
@@ -26,6 +28,18 @@ pub enum Error {
     EncodeReply(#[from] EncodeError),
     #[error("the Proton library returned an unexpected reply")]
     UnexpectedReply,
+    #[error("an entry with that name already exists")]
+    NameExists,
+    #[error("the file changed on Proton Drive")]
+    RevisionConflict,
+    #[error("the target entry does not exist")]
+    NodeMissing,
+    #[error("the parent folder does not exist")]
+    ParentMissing,
+    #[error("Proton Drive rejected the name: {0}")]
+    InvalidName(String),
+    #[error("could not reach Proton Drive: {0}")]
+    Network(String),
     #[error("the Proton library reported {kind}: {message}")]
     Library {
         kind: String,

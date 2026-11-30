@@ -127,4 +127,8 @@ lets_expect! { #tokio_test
     expect(details(reply_value(failure(ErrorDomain::Api)).unwrap_err())) as a_library_error {
         to equal(expected_details())
     }
+
+    expect(reply_value(failure(ErrorDomain::Network))) as a_network_error {
+        to match_pattern!(Err(Error::Network(_)))
+    }
 }

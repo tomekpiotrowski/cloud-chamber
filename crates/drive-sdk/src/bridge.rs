@@ -14,7 +14,8 @@ use crate::proto::request::Payload;
 use crate::proto::response::Result as ResponseResult;
 use crate::proto::{
     CancellationTokenSourceCancelRequest, CancellationTokenSourceCreateRequest,
-    CancellationTokenSourceFreeRequest, ErrorDomain, Request, Response, StreamReadRequest,
+    CancellationTokenSourceFreeRequest, Error as SdkError, ErrorDomain, Request, Response,
+    StreamReadRequest,
 };
 
 #[derive(Clone, Copy)]
@@ -111,20 +112,56 @@ impl Drop for PendingReply {
     }
 }
 
+/// Messages the library uses when it rejects a file or folder name.
+pub(crate) const INVALID_NAME_MESSAGES: [&str; 2] = [
+    "Name must not be empty",
+    "Name must be 255 characters long at most",
+];
+
+/// Convert an error returned by the Proton library into a typed error.
+///
+/// The mount reacts differently to conflicts, missing folders, invalid names,
+/// and network outages, so those are pulled out of the library's generic error
+/// message here.
+pub(crate) fn error_from_sdk(error: SdkError) -> Error {
+    let domain = error.domain();
+    let kind = error.r#type.unwrap_or_default();
+    let message = error.message.unwrap_or_default();
+    let code = error.primary_code;
+    let secondary = error.secondary_code;
+
+    if domain == ErrorDomain::SuccessfulCancellation {
+        return Error::Cancelled;
+    }
+    if domain == ErrorDomain::Network
+        || (domain == ErrorDomain::Transport && secondary.unwrap_or(0) == 0)
+    {
+        return Error::Network(message);
+    }
+    match kind.as_str() {
+        "NodeWithSameNameExistsException" => Error::NameExists,
+        "RevisionDraftConflictException" => Error::RevisionConflict,
+        "ParentFolderNotFoundException" => Error::ParentMissing,
+        "ValidationException"
+            if INVALID_NAME_MESSAGES
+                .iter()
+                .any(|text| message.starts_with(text)) =>
+        {
+            Error::InvalidName(message)
+        }
+        _ => Error::Library {
+            kind,
+            message,
+            code,
+        },
+    }
+}
+
 fn reply_value(response: Response) -> Result<Option<Any>, Error> {
     match response.result {
         None => Ok(None),
         Some(ResponseResult::Value(value)) => Ok(Some(value)),
-        Some(ResponseResult::Error(error))
-            if error.domain() == ErrorDomain::SuccessfulCancellation =>
-        {
-            Err(Error::Cancelled)
-        }
-        Some(ResponseResult::Error(error)) => Err(Error::Library {
-            kind: error.r#type.unwrap_or_default(),
-            message: error.message.unwrap_or_default(),
-            code: error.primary_code,
-        }),
+        Some(ResponseResult::Error(error)) => Err(error_from_sdk(error)),
     }
 }
 

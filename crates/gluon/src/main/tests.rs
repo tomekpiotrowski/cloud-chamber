@@ -1,17 +1,23 @@
+use std::fs::metadata;
 use std::future::{pending, ready};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use account::Error as AccountError;
 use async_trait::async_trait;
-use drive_sdk::{DriveEvent, Error as DriveError, Node, NodeKind, Revision};
-use gluon::{Drive, Error as MountError};
+use drive_sdk::{DriveEvent, Error as DriveError, Node, NodeKind, Revision, Uploaded};
+use gluon::{Drive, Error as MountError, UploadSummary};
 use lets_expect::lets_expect;
+use tempfile::tempdir;
 use tokio::sync::Notify;
 
-use super::{AUTH_REQUIRED, Error, cache_size, list, unescape_path, unless_expired};
+use super::{
+    AUTH_REQUIRED, Error, cache_size, format_pending_uploads, list, load_or_create_client_id,
+    unescape_path, unless_expired,
+};
 
 fn node(id: &str, parent: &str, name: Option<&str>, kind: NodeKind) -> Node {
     Node {
@@ -74,6 +80,44 @@ impl Drive for Folders {
 
     async fn download(&self, _: &str, _: &Path) -> Result<(), DriveError> {
         Err(DriveError::Cancelled)
+    }
+
+    async fn upload_file(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: u64,
+        _: Option<SystemTime>,
+        _: &Path,
+    ) -> Result<Uploaded, DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn upload_revision(
+        &self,
+        _: &str,
+        _: u64,
+        _: Option<SystemTime>,
+        _: &Path,
+    ) -> Result<Uploaded, DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn create_folder(&self, _: &str, _: &str) -> Result<Node, DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn move_node(&self, _: &str, _: &str, _: &str, _: &str, _: &str) -> Result<(), DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn trash(&self, _: &str) -> Result<(), DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn available_name(&self, _: &str, name: &str) -> Result<String, DriveError> {
+        Ok(name.into())
     }
 }
 
@@ -217,5 +261,59 @@ lets_expect! { #tokio_test
 
             to equal(ordinary_failure())
         }
+    }
+
+    expect(format_pending_uploads(&summary)) as formatting_pending_uploads_status {
+        when nothing_is_pending {
+            let summary = UploadSummary::default();
+            to equal("Pending uploads: 0".to_owned())
+        }
+
+        when uploads_are_waiting_without_errors {
+            let summary = UploadSummary {
+                pending: 3,
+                failing: 0,
+                last_error: None,
+            };
+            to equal("Pending uploads: 3".to_owned())
+        }
+
+        when uploads_are_failing_with_an_error {
+            let summary = UploadSummary {
+                pending: 4,
+                failing: 2,
+                last_error: Some("offline".into()),
+            };
+            to equal("Pending uploads: 4 (2 failing, last error: offline)".to_owned())
+        }
+
+        when uploads_are_failing_without_an_error_message {
+            let summary = UploadSummary {
+                pending: 2,
+                failing: 1,
+                last_error: None,
+            };
+            to equal("Pending uploads: 2 (1 failing)".to_owned())
+        }
+    }
+
+    expect(Error::PendingUploads(count).to_string()) as the_pending_uploads_logout_error {
+        when(count = 1) as one_upload_is_pending {
+            to use_singular { equal("1 upload is still pending. Wait for uploads to finish or run gluon logout --discard-pending.".to_owned()) }
+        }
+
+        when(count = 3) as several_uploads_are_pending {
+            to use_plural { equal("3 uploads are still pending. Wait for uploads to finish or run gluon logout --discard-pending.".to_owned()) }
+        }
+    }
+
+    story client_id_is_persisted_with_private_permissions {
+        let temp = tempdir().unwrap();
+        let first = load_or_create_client_id(temp.path()).unwrap();
+        let second = load_or_create_client_id(temp.path()).unwrap();
+        let mode = metadata(temp.path().join("client-id")).unwrap().permissions().mode() & 0o777;
+        expect(first.len()) to equal(36)
+        expect(second) to equal(first)
+        expect(mode) to equal(0o600)
     }
 }

@@ -1,5 +1,5 @@
 [Unit]
-Description=Read-only Proton Drive mount
+Description=Proton Drive mount
 After=network-online.target
 
 [Service]

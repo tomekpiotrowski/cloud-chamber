@@ -1,12 +1,12 @@
 # gluon
 
-Mount Proton Drive's My Files as a read-only folder on Linux. Open a file to download and verify that revision. The next open can reuse the local copy. Folder updates arrive through Proton's change feed. Proton Docs and Sheets do not appear, because Drive holds no file to download for them. Entries which Proton's library cannot read, such as unfinished uploads, are left out too.
+Mount Proton Drive's My Files as a folder on Linux. Open a file to download and verify that revision; the next open reuses the local copy. Creating, editing, renaming, moving and deleting files and folders all work in the mount. Folder updates made elsewhere arrive through Proton's change feed. Proton Docs and Sheets do not appear, because Drive holds no file to download for them. Entries which Proton's library cannot read, such as unfinished uploads, are left out too.
 
 This is a personal, third-party application which Proton does not support. It follows [Proton's guidelines for personal projects](https://github.com/ProtonDriveApps/sdk/blob/39933bb1ab7e4d08321c2ce43317c09ee5bac7d4/README.md#usage-guidelines-for-personal-projects).
 
 ## Install
 
-The build needs Rust, the .NET 10 SDK, Go, a C compiler, Clang, Git and the Protocol Buffers compiler. The mount uses FUSE 3 and a desktop keyring that provides Secret Service. `notify-send` displays service failures.
+The build needs Rust, the .NET 10 SDK, Go, a C compiler, Clang, Git and the Protocol Buffers compiler. The mount uses FUSE 3 and a desktop keyring that provides Secret Service. `notify-send` displays service and upload failures.
 
 On Arch Linux, the build and runtime packages are available through Pacman. With Rust installed, run the following.
 
@@ -21,13 +21,21 @@ The installer builds Proton's pinned Drive and cryptography libraries from sourc
 
 ## Use
 
-- Run `gluon status` for the saved-session state, download cache size and mount status of `~/ProtonDrive`.
+- Run `gluon status` for the saved-session state, download cache size, pending uploads and mount status of `~/ProtonDrive`.
 - Run `gluon ls /` to check sign-in and list My Files from the terminal. Stop the service first if it is running.
 - Run `gluon mount ~/ProtonDrive --cache-size 5G` to mount in a terminal. Press Ctrl+C to stop it. Stop the service before running this command.
 - Run `journalctl --user -u gluon` to read the service log.
-- Run `systemctl --user stop gluon.service` and then `gluon logout` to remove the saved session and the cache.
+- Run `systemctl --user stop gluon.service` and then `gluon logout` to remove the saved session and the cache. `gluon logout` refuses while uploads are still pending unless you pass `--discard-pending`.
 
-The mount downloads each file fully before the first read. The download cache defaults to 5 GiB, with room for any currently open files. Downloaded contents are stored as regular files under `$XDG_CACHE_HOME/gluon/files` (usually `~/.cache/gluon/files`) in a folder readable only by your user. The metadata cache is encrypted. The keyring stores the session and the derived key password needed to reopen the drive.
+### Reading, writing and offline behaviour
+
+- **Downloads:** The mount downloads each file fully before the first read. The download cache defaults to 5 GiB, with room for any currently open files. Downloaded contents are stored as regular files under `$XDG_CACHE_HOME/gluon/files` (usually `~/.cache/gluon/files`) in a folder readable only by your user. The metadata cache is encrypted. The keyring stores the session and the derived key password needed to reopen the drive.
+- **Uploads:** New and edited files appear in the mount right away and are saved in a persistent upload queue under `$XDG_STATE_HOME/gluon/uploads` (usually `~/.local/state/gluon/uploads`), separate from the download cache so they are never evicted or deleted by `gluon logout`. An upload starts 3 seconds after the last program closes the file, with up to 2 uploads at a time. Failed uploads retry with growing waits (from 5 seconds up to 10 minutes), survive restarts, and trigger a desktop notification after 5 consecutive failures.
+- **Editor saves:** When an editor saves by writing a temporary file and renaming it over the original, gluon uploads the result as a new version of the original file, keeping its version history and sharing intact.
+- **Conflict copies:** If a file changed on Proton Drive since gluon last saw it, or if a new file's name was taken in the meantime, gluon uploads your local version beside it as `name (conflict YYYY-MM-DD HH.MM).ext`. If the parent folder disappeared elsewhere, the conflict copy is uploaded to the top of My Files.
+- **Deleting:** Removing files and folders (`rm`, `rmdir`) moves them to Proton Drive's trash so they can be recovered. Removing a file that has not been uploaded yet simply drops it from the queue.
+- **Folder operations while offline:** Creating folders (`mkdir`), renaming and moving (`mv`), and deleting (`rm`, `rmdir`) contact Proton immediately and fail with an error when Proton cannot be reached. Only file contents are queued offline.
+- **Permissions and links:** `chmod`, `chown` and `chgrp` are accepted and ignored so tools such as `cp -a` and `rsync -a` work. Symbolic links, hard links and extended attributes are not supported.
 
 ## Develop and test
 

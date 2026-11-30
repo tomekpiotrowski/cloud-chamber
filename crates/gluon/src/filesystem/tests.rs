@@ -7,13 +7,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use drive_sdk::{DriveEvent, Error as DriveError, EventKind, Node, NodeKind, Revision};
-use fuser::{FileAttr, FileType, INodeNo};
+use drive_sdk::{DriveEvent, Error as DriveError, EventKind, Node, NodeKind, Revision, Uploaded};
+use fuser::{FileAttr, FileType, INodeNo, OpenFlags};
 use lets_expect::lets_expect;
+use libc::O_RDONLY;
 use tempfile::{TempDir, tempdir};
 
-use super::{State, TTL, poll_delay};
+use super::{MountOptions, State, TTL, poll_delay};
 use crate::tree::Changes;
+use crate::uploads::Queue;
 use crate::{Cache, Drive, Error};
 
 #[derive(Default)]
@@ -48,6 +50,44 @@ impl Drive for StubDrive {
 
     async fn download(&self, revision: &str, path: &Path) -> Result<(), DriveError> {
         write(path, revision).map_err(|_| DriveError::InvalidPath)
+    }
+
+    async fn upload_file(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: u64,
+        _: Option<SystemTime>,
+        _: &Path,
+    ) -> Result<Uploaded, DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn upload_revision(
+        &self,
+        _: &str,
+        _: u64,
+        _: Option<SystemTime>,
+        _: &Path,
+    ) -> Result<Uploaded, DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn create_folder(&self, _: &str, _: &str) -> Result<Node, DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn move_node(&self, _: &str, _: &str, _: &str, _: &str, _: &str) -> Result<(), DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn trash(&self, _: &str) -> Result<(), DriveError> {
+        Err(DriveError::Cancelled)
+    }
+
+    async fn available_name(&self, _: &str, name: &str) -> Result<String, DriveError> {
+        Ok(name.into())
     }
 }
 
@@ -98,11 +138,16 @@ async fn listed() -> Fixture {
         .insert("child".into(), child("Before"));
     let mut root = node("root", "", "My Files", NodeKind::Folder);
     root.parent = None;
+    let (queue, recovered) = Queue::open(cache.path().join("uploads")).unwrap();
     let state = State::new(
         drive.clone(),
         root,
         Arc::new(Cache::new(cache.path().join("files"), 100).unwrap()),
-    );
+        Arc::new(queue),
+        recovered,
+        MountOptions::default(),
+    )
+    .unwrap();
     state.ensure_listing(INodeNo::ROOT).await.unwrap();
     Fixture {
         state,
@@ -137,12 +182,15 @@ impl Fixture {
     fn reported(&self, inode: INodeNo) -> (u64, Duration) {
         let tree = self.state.tree.lock().unwrap();
         let node = &tree.nodes[&inode];
-        (self.state.attr(inode, node).size, self.state.ttl(node))
+        (
+            self.state.attr(&tree, inode, node).size,
+            self.state.ttl(&tree, node),
+        )
     }
 
     /// The size reported through an open file.
     async fn opened_size(&self, inode: INodeNo) -> u64 {
-        let handle = self.state.open(inode).await.unwrap();
+        let handle = self.state.open(inode, OpenFlags(O_RDONLY)).await.unwrap();
         self.state.files.lock().unwrap()[&handle].attr.size
     }
 
@@ -248,11 +296,15 @@ fn added(id: &str, parent: &str) -> EventKind {
 }
 
 async fn attributes(node: Node) -> FileAttr {
-    listed().await.state.attr(INodeNo(5), &node)
+    let fixture = listed().await;
+    let tree = fixture.state.tree.lock().unwrap();
+    fixture.state.attr(&tree, INodeNo(5), &node)
 }
 
 async fn lifetime(node: Node) -> Duration {
-    listed().await.state.ttl(&node)
+    let fixture = listed().await;
+    let tree = fixture.state.tree.lock().unwrap();
+    fixture.state.ttl(&tree, &node)
 }
 
 /// The size and lifetime of a listed file, before and after it is opened, with
@@ -409,9 +461,9 @@ lets_expect! { #tokio_test
 
     expect(attributes(node).await) as the_attributes {
         when(node = child("folder")) as of_a_folder {
-            to be_those_of_a_read_only_folder {
+            to be_those_of_a_writable_folder {
                 have(kind) equal(FileType::Directory),
-                have(perm) equal(0o555),
+                have(perm) equal(0o755),
                 have(size) equal(0),
                 have(mtime) equal(at(10))
             }
@@ -420,7 +472,7 @@ lets_expect! { #tokio_test
         when(node = file(Some(600), Some(at(20)))) as of_a_file_with_claims {
             to report_its_claimed_size_and_time {
                 have(kind) equal(FileType::RegularFile),
-                have(perm) equal(0o444),
+                have(perm) equal(0o644),
                 have(size) equal(600),
                 have(blocks) equal(2),
                 have(mtime) equal(at(20)),

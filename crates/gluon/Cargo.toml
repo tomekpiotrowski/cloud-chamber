@@ -7,16 +7,21 @@ edition.workspace = true
 account = { path = "../account" }
 drive-sdk = { path = "../drive-sdk" }
 async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
 fuser = "0.19"
+getrandom.workspace = true
 hex = "0.4"
 libc = "0.2"
 rpassword = "7"
 rustix = { version = "1", features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
 sha2 = "0.10"
 tempfile = "3"
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util = { version = "0.7", features = ["rt"] }
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 zeroize.workspace = true

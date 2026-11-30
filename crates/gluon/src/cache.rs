@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::fs::{
-    DirBuilder, File, FileTimes, Permissions, read_dir, remove_dir_all, remove_file, rename,
-    set_permissions, symlink_metadata,
+    DirBuilder, File, FileTimes, OpenOptions, Permissions, read_dir, remove_dir_all, remove_file,
+    rename, set_permissions, symlink_metadata,
 };
 use std::io::{Error as IoError, ErrorKind, Result as IoResult};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,6 +18,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::spawn_blocking;
 use tracing::warn;
 
+use crate::uploads::clone_or_copy;
 use crate::{Drive, Error};
 
 const STAGING_PREFIX: &str = ".download-";
@@ -151,6 +152,31 @@ impl Cache {
         let file = Arc::new(file);
         files.open.insert(path, Arc::downgrade(&file));
         file
+    }
+
+    /// Store an uploaded file's contents in the cache under its new revision ID.
+    ///
+    /// Reuses the uploaded bytes immediately so opening the file again needs no
+    /// download, using a reflink where the disk supports it.
+    pub fn store_from(&self, revision: &str, source: &File) -> IoResult<()> {
+        let key = encode(Sha256::digest(revision.as_bytes()));
+        let destination = self.directory.join(key);
+        let staging = Builder::new()
+            .prefix(STAGING_PREFIX)
+            .tempdir_in(&self.directory)?;
+        let temporary = staging.path().join("upload");
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        clone_or_copy(source, &file)?;
+        file.sync_all()?;
+        touch(&file);
+        let _files = self.files.lock().unwrap();
+        rename(&temporary, &destination)?;
+        Ok(())
     }
 
     pub fn evict(&self) -> IoResult<()> {

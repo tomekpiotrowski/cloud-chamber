@@ -1,4 +1,3 @@
-#[allow(dead_code)]
 mod support;
 
 use std::fs::{create_dir_all, read_dir, read_to_string, write};
