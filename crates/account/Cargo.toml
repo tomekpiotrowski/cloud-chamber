@@ -1,0 +1,22 @@
+[package]
+name = "account"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+httpdate = "1"
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+proton-crypto-account = { version = "0.11.1", registry = "proton" }
+proton-srp = { version = "0.8.4", registry = "proton" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+lets_expect.workspace = true
+wiremock = "0.6"

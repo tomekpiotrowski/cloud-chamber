@@ -1,0 +1,25 @@
+[package]
+name = "drive-mount"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+account = { path = "../account" }
+drive-sdk = { path = "../drive-sdk" }
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+fuser = "0.19"
+hex = "0.4"
+libc = "0.2"
+rpassword = "7"
+rustix = { version = "1", features = ["process"] }
+sha2 = "0.10"
+tempfile = "3"
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+lets_expect.workspace = true

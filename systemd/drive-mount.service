@@ -1,0 +1,17 @@
+[Unit]
+Description=Read-only Proton Drive mount
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=%h/.cargo/bin/drive-mount mount %h/ProtonDrive
+ExecStop=-/usr/bin/fusermount3 -u %h/ProtonDrive
+ExecStopPost=-/usr/bin/sh -c 'if [ "$$EXIT_STATUS" = 77 ]; then /usr/bin/notify-send "Drive mount needs sign-in" "Run drive-mount login and start drive-mount.service again."; elif [ "$$SERVICE_RESULT" != success ]; then /usr/bin/notify-send "Drive mount failed" "See journalctl --user -u drive-mount for details."; fi'
+Restart=on-failure
+RestartSec=30
+RestartSteps=5
+RestartMaxDelaySec=600
+RestartPreventExitStatus=77
+
+[Install]
+WantedBy=default.target
