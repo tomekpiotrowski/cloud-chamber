@@ -15,8 +15,8 @@ use account::{
     Error as AccountError, LoginPrompt, SessionManager, SessionStore, http_client, login,
 };
 use clap::{Parser, Subcommand};
-use drive_mount::{Cache, Drive, Error as MountError, create_private_dir, mount};
 use drive_sdk::{DriveClient, Error as DriveError, Node, NodeKind};
+use gluon::{Cache, Drive, Error as MountError, create_private_dir, mount};
 use rpassword::prompt_password;
 use thiserror::Error;
 use tokio::select;
@@ -65,15 +65,13 @@ enum Error {
     Mount(#[from] MountError),
     #[error(transparent)]
     Io(#[from] IoError),
-    #[error("no session is saved. Run drive-mount login.")]
+    #[error("no session is saved. Run gluon login.")]
     NoSession,
     #[error("could not locate your home directory")]
     NoHome,
     #[error("the requested Drive folder does not exist")]
     MissingFolder,
-    #[error(
-        "another drive-mount command is using the session. Stop drive-mount.service and try again."
-    )]
+    #[error("another gluon command is using the session. Stop gluon.service and try again.")]
     SessionBusy,
 }
 
@@ -105,10 +103,10 @@ impl Paths {
             .ok_or(Error::NoHome)?;
         let cache = absolute_env("XDG_CACHE_HOME")
             .unwrap_or_else(|| home.join(".cache"))
-            .join("drive-mount");
+            .join("gluon");
         let state = absolute_env("XDG_STATE_HOME")
             .unwrap_or_else(|| home.join(".local/state"))
-            .join("drive-mount");
+            .join("gluon");
         Ok(Self { home, cache, state })
     }
 
@@ -151,7 +149,7 @@ async fn main() -> ExitCode {
     match run(args.command).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("drive-mount: {error}");
+            eprintln!("gluon: {error}");
             error.exit_code()
         }
     }
@@ -346,7 +344,7 @@ fn is_mounted(path: &Path) -> Result<bool, IoError> {
         let filesystem = fields
             .find(|field| *field == b"-")
             .and_then(|_| fields.next());
-        filesystem == Some(b"fuse.drive-mount".as_slice()) && unescape_path(mount_point) == path
+        filesystem == Some(b"fuse.gluon".as_slice()) && unescape_path(mount_point) == path
     }))
 }
 

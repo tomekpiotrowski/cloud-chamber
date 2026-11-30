@@ -32,7 +32,7 @@ pub enum Error {
     UnsupportedSignIn,
     #[error("sign-in was cancelled")]
     SignInCancelled,
-    #[error("the session has expired. Run drive-mount login again.")]
+    #[error("the session has expired. Run gluon login again.")]
     SessionExpired,
     #[error("the account response is missing {0}")]
     Missing(&'static str),

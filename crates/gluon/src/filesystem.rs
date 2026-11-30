@@ -106,7 +106,7 @@ impl Drop for Mount {
         self.events.abort();
         self.eviction.abort();
         if let Err(error) = self.unmounter.unmount() {
-            warn!(%error, "could not unmount drive-mount");
+            warn!(%error, "could not unmount gluon");
         }
     }
 }
@@ -142,8 +142,8 @@ pub async fn mount(
         MountOption::DefaultPermissions,
         MountOption::NoDev,
         MountOption::NoSuid,
-        MountOption::FSName("drive-mount".into()),
-        MountOption::Subtype("drive-mount".into()),
+        MountOption::FSName("gluon".into()),
+        MountOption::Subtype("gluon".into()),
     ];
     let mut session = Session::new(filesystem, mount_point, &config)?;
     let notifier = session.notifier();
@@ -151,7 +151,7 @@ pub async fn mount(
     // A plain thread, so that a file left open cannot delay the runtime's exit.
     let (finished, session_result) = channel();
     ThreadBuilder::new()
-        .name("drive-mount-fuse".into())
+        .name("gluon-fuse".into())
         .spawn(move || {
             let _ = finished.send(session.run());
         })?;

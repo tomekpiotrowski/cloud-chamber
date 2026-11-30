@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/account", "crates/drive-sdk", "crates/drive-mount"]
+members = ["crates/account", "crates/drive-sdk", "crates/gluon"]
 exclude = ["vendor/dotnet-crypto/src/rust/proton-crypto-ffi"]
 resolver = "3"
 

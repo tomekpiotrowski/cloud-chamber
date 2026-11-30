@@ -5,7 +5,7 @@ use std::fs::{create_dir_all, read_dir, read_to_string, write};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
-use drive_mount::Cache;
+use gluon::Cache;
 use lets_expect::lets_expect;
 use tempfile::tempdir;
 use tokio::join;

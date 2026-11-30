@@ -77,7 +77,7 @@ impl Error {
             Self::IsDirectory => Errno::EISDIR,
             Self::NotDirectory => Errno::ENOTDIR,
             error => {
-                warn!(%error, "drive-mount filesystem operation failed");
+                warn!(%error, "gluon filesystem operation failed");
                 Errno::EIO
             }
         }

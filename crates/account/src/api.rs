@@ -11,7 +11,7 @@ use tokio::time::sleep;
 use crate::Error;
 
 pub const API_URL: &str = "https://drive-api.proton.me/";
-pub const APP_VERSION: &str = concat!("external-drive-drive_mount@", env!("CARGO_PKG_VERSION"));
+pub const APP_VERSION: &str = concat!("external-drive-gluon@", env!("CARGO_PKG_VERSION"));
 
 const RETRIES: u32 = 3;
 

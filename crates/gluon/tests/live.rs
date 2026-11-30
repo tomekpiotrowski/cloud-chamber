@@ -10,10 +10,10 @@ use tempfile::tempdir;
 use tokio::test;
 
 #[test]
-#[ignore = "uses the saved Proton session and the drive-mount-test folder"]
+#[ignore = "uses the saved Proton session and the gluon-test folder"]
 async fn proton_downloads_match_known_hashes() {
-    let checksums = var_os("DRIVE_MOUNT_TEST_CHECKSUMS")
-        .expect("set DRIVE_MOUNT_TEST_CHECKSUMS to a local sha256sum file");
+    let checksums =
+        var_os("GLUON_TEST_CHECKSUMS").expect("set GLUON_TEST_CHECKSUMS to a local sha256sum file");
     let checksums = read_to_string(checksums).unwrap();
     assert!(
         !checksums.trim().is_empty(),
@@ -21,7 +21,7 @@ async fn proton_downloads_match_known_hashes() {
     );
 
     let store = SessionStore;
-    let session = store.load().unwrap().expect("run drive-mount login first");
+    let session = store.load().unwrap().expect("run gluon login first");
     let session = SessionManager::new(http_client().unwrap(), session, Some(store));
     let temp = tempdir().unwrap();
     let client = DriveClient::connect(session, &temp.path().join("metadata.sqlite"))
@@ -35,10 +35,10 @@ async fn proton_downloads_match_known_hashes() {
         .into_iter()
         .find(|node| {
             !node.trashed
-                && node.name.as_deref() == Some("drive-mount-test")
+                && node.name.as_deref() == Some("gluon-test")
                 && matches!(node.kind, NodeKind::Folder)
         })
-        .expect("create the drive-mount-test folder under My Files");
+        .expect("create the gluon-test folder under My Files");
     let files = client.folder_children(&test_folder.id).await.unwrap();
 
     for line in checksums.lines().filter(|line| !line.trim().is_empty()) {

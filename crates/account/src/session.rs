@@ -57,7 +57,7 @@ pub struct SessionStore;
 
 impl SessionStore {
     fn entry(self) -> Result<Entry, Error> {
-        Ok(Entry::new("drive-mount", "proton-account")?)
+        Ok(Entry::new("gluon", "proton-account")?)
     }
 
     pub fn load(self) -> Result<Option<Session>, Error> {
