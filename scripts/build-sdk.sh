@@ -68,7 +68,10 @@ export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export NUGET_PACKAGES="$vendor_dir/nuget-cache"
 crypto_project="$crypto_dir/src/dotnet/Proton.Cryptography.csproj"
 dotnet restore "$crypto_project" --configfile "$vendor_dir/nuget.config"
-dotnet pack "$crypto_project" --no-restore -c Release "-p:Version=$crypto_version" --output "$package_dir"
+# Newer .NET SDKs than Proton's pin report CS8620 nullability warnings in the
+# pinned crypto code, which its release build would otherwise treat as errors.
+dotnet pack "$crypto_project" --no-restore -c Release "-p:Version=$crypto_version" \
+    -p:WarningsNotAsErrors=CS8620 --output "$package_dir"
 
 # NativeAOT loads SQLite and Proton's crypto at runtime. Resolve them
 # relative to this library so the install works without LD_LIBRARY_PATH.
@@ -81,8 +84,12 @@ cat > "$linker_targets" <<'TARGETS'
 </Project>
 TARGETS
 
+# NuGet's vulnerability audit (NU1903) flags the ILCompiler package that
+# matches the installed .NET SDK. It is a build-time tool, so report the
+# advisory as a warning instead of failing the build.
 sdk_project="$sdk_dir/client/cs/src/Proton.Drive.Sdk.CExports/Proton.Drive.Sdk.CExports.csproj"
 dotnet publish "$sdk_project" -c Release -r "$platform" -p:CryptoBackend=rust \
+    -p:WarningsNotAsErrors=NU1903 \
     "-p:RestoreConfigFile=$vendor_dir/nuget.config" \
     "-p:CustomAfterMicrosoftCommonTargets=$linker_targets" --output "$vendor_dir/lib"
 test -s "$vendor_dir/lib/libproton_drive_sdk.so"
