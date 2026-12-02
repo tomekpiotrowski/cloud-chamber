@@ -1,0 +1,5 @@
+# Pin the toolchain so local builds and the checks on GitHub see the same lints.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

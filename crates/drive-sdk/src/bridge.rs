@@ -96,7 +96,7 @@ static PENDING: LazyLock<Mutex<PendingReplies>> = LazyLock::new(Mutex::default);
 
 pub(crate) fn next_handle() -> Result<isize, Error> {
     NEXT_HANDLE
-        .fetch_update(Relaxed, Relaxed, |handle| handle.checked_add(1))
+        .try_update(Relaxed, Relaxed, |handle| handle.checked_add(1))
         .map_err(|_| Error::HandleExhausted)
 }
 

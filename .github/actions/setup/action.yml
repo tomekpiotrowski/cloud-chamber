@@ -1,0 +1,64 @@
+# Prepare a runner to build cloud-chamber.
+#
+# Both the checks and the release need the same compilers and Proton's
+# libraries, which take several minutes to build, so the libraries are cached
+# by the inputs that decide their contents: the build script with its pinned
+# commits and the message schema. Proton's C# sources are cached with them
+# because some tests compare the bindings against those sources.
+name: Set up the build
+description: Install the compilers and build or restore Proton's libraries
+runs:
+  using: composite
+  steps:
+    - name: Install system packages
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends clang zlib1g-dev libdbus-1-dev pkg-config fuse3
+
+    # Ubuntu's protoc is too old for the schema's edition 2023 syntax.
+    - name: Install the Protocol Buffers compiler
+      shell: bash
+      env:
+        PROTOC_VERSION: "36.2"
+        PROTOC_SHA256: 121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278
+      run: |
+        curl --fail --silent --show-error --location --output "$RUNNER_TEMP/protoc.zip" \
+          "https://github.com/protocolbuffers/protobuf/releases/download/v$PROTOC_VERSION/protoc-$PROTOC_VERSION-linux-x86_64.zip"
+        echo "$PROTOC_SHA256  $RUNNER_TEMP/protoc.zip" | sha256sum --check --strict
+        unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
+        echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
+
+    # rustup reads the pinned version and components from rust-toolchain.toml.
+    - name: Install Rust
+      shell: bash
+      run: rustup toolchain install
+
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: "10.0.x"
+
+    - uses: actions/setup-go@v7
+      with:
+        go-version: stable
+        cache: false
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Restore Proton's libraries
+      id: proton-libraries
+      uses: actions/cache@v6
+      with:
+        path: |
+          vendor/lib
+          vendor/sdk/client/cs/src
+        key: proton-libraries-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-sdk.sh', 'proto/**') }}
+
+    - name: Build Proton's libraries
+      if: steps.proton-libraries.outputs.cache-hit != 'true'
+      shell: bash
+      run: scripts/build-sdk.sh
+
+    - name: Skip Go version control stamps
+      shell: bash
+      run: echo "GOFLAGS=-buildvcs=false" >> "$GITHUB_ENV"

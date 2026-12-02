@@ -1,0 +1,101 @@
+# Build the x86-64 download and publish it as a GitHub release.
+#
+# Pushing a tag such as v0.1.0 runs the checks, builds the download and
+# publishes the release; a tag with a suffix such as v0.2.0-rc.1 is published
+# as a pre-release. Running the workflow by hand, on any branch or tag, builds
+# the download and keeps it as a workflow artifact without publishing
+# anything, to try the packaging before tagging.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  build:
+    name: Build the x86-64 download
+    runs-on: ubuntu-24.04
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Match the tag to the version
+        if: github.event_name == 'push'
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "cloud-chamber") | .version')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml." >&2
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup
+
+      - name: Build
+        run: cargo build --locked --release -p cloud-chamber
+
+      - name: Package
+        id: package
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "cloud-chamber") | .version')
+          # The archive name carries no version so that the README can link
+          # to the latest release's download.
+          echo "Packaging version $version"
+          name="cloud-chamber-x86_64-linux"
+          root="dist/$name"
+          install -Dm755 target/release/cloud-chamber "$root/bin/cloud-chamber"
+          for library in libproton_drive_sdk.so libproton_crypto.so libe_sqlite3.so; do
+            install -Dm755 "vendor/lib/$library" "$root/lib/$library"
+          done
+          install -Dm644 systemd/cloud-chamber.service "$root/systemd/cloud-chamber.service"
+          install -Dm755 scripts/install.sh "$root/install.sh"
+          install -Dm644 README.md "$root/README.md"
+          install -Dm644 LICENSE "$root/LICENSE"
+          install -Dm644 proto/LICENSE.md "$root/LICENSE-proton.md"
+          LD_LIBRARY_PATH="$root/lib" "$root/bin/cloud-chamber" --version
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          echo "archive=$name.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: download
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [checks, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: download
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* "${prerelease[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "cloud-chamber ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --verify-tag

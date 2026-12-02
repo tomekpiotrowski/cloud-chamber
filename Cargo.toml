@@ -4,8 +4,10 @@ exclude = ["vendor/dotnet-crypto/src/rust/proton-crypto-ffi"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha"
+version = "0.1.0"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/tomekpiotrowski/cloud-chamber"
 
 [workspace.dependencies]
 lets_expect = { version = "0.5", features = ["tokio"] }

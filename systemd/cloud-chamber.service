@@ -4,7 +4,7 @@ After=network-online.target
 
 [Service]
 Type=exec
-ExecStart=%h/.cargo/bin/cloud-chamber mount %h/ProtonDrive
+ExecStart=%h/.local/bin/cloud-chamber mount %h/ProtonDrive
 ExecStop=-/usr/bin/fusermount3 -u %h/ProtonDrive
 ExecStopPost=-/usr/bin/sh -c 'if [ "$$EXIT_STATUS" = 77 ]; then /usr/bin/notify-send "Cloud Chamber needs sign-in" "Run cloud-chamber login and start cloud-chamber.service again."; elif [ "$$SERVICE_RESULT" != success ]; then /usr/bin/notify-send "Cloud Chamber failed" "See journalctl --user -u cloud-chamber for details."; fi'
 Restart=on-failure

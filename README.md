@@ -6,18 +6,39 @@ This is a personal, third-party application which Proton does not support. It fo
 
 ## Install
 
-The build needs Rust, the .NET 10 SDK, Go, a C compiler, Clang, Git and the Protocol Buffers compiler. The mount uses FUSE 3 and a desktop keyring that provides Secret Service. `notify-send` displays service and upload failures.
+The mount uses FUSE 3, ICU and a desktop keyring that provides Secret Service. `notify-send` displays service and upload failures.
 
-On Arch Linux, the build and runtime packages are available through Pacman. With Rust installed, run the following.
+### From the release download
+
+The download is built for x86-64 Linux with glibc 2.39 or newer. On Arch Linux, install the runtime packages, then download, check and install the latest release.
 
 ```sh
-sudo pacman -S --needed dotnet-sdk go gcc clang git protobuf fuse3 gnome-keyring libnotify
+sudo pacman -S --needed fuse3 icu gnome-keyring libnotify
+curl -LO https://github.com/tomekpiotrowski/cloud-chamber/releases/latest/download/cloud-chamber-x86_64-linux.tar.gz
+curl -LO https://github.com/tomekpiotrowski/cloud-chamber/releases/latest/download/cloud-chamber-x86_64-linux.tar.gz.sha256
+sha256sum -c cloud-chamber-x86_64-linux.tar.gz.sha256
+tar -xzf cloud-chamber-x86_64-linux.tar.gz
+cloud-chamber-x86_64-linux/install.sh
+cloud-chamber login
+systemctl --user start cloud-chamber.service
+```
+
+### From source
+
+The build needs Rust, the .NET 10 SDK, Go, a C compiler, Clang, Git and the Protocol Buffers compiler. On Arch Linux, with Rust installed, run the following.
+
+```sh
+sudo pacman -S --needed dotnet-sdk go gcc clang git protobuf fuse3 icu gnome-keyring libnotify
 ./scripts/install.sh
 cloud-chamber login
 systemctl --user start cloud-chamber.service
 ```
 
-The installer builds Proton's pinned Drive and cryptography libraries from source. It installs the program in `~/.cargo/bin`, its libraries in `~/.local/lib/cloud-chamber` and the user service in `~/.config/systemd/user` (or under `$XDG_CONFIG_HOME`). It enables the service for subsequent logins. The desktop keyring must be unlocked for the service to read its session.
+Building from source compiles Proton's pinned Drive and cryptography libraries as well.
+
+### Where it installs
+
+Both ways install the program in `~/.local/bin`, its libraries in `~/.local/lib/cloud-chamber` and the user service in `~/.config/systemd/user` (or under `$XDG_CONFIG_HOME`), and enable the service for subsequent logins. If `~/.local/bin` is not on your `PATH`, the installer says so; add it in your shell configuration. The desktop keyring must be unlocked for the service to read its session.
 
 ## Use
 
@@ -53,3 +74,9 @@ For a live check, create a `cloud-chamber-test` folder in My Files and upload a 
 CLOUD_CHAMBER_TEST_CHECKSUMS=/absolute/path/to/SHA256SUMS \
   GOFLAGS=-buildvcs=false cargo test --locked -p cloud-chamber --test live -- --ignored
 ```
+
+The Checks workflow runs formatting, lint and the tests on every push to `main` and on pull requests. To release, set the version in `Cargo.toml`, run `cargo update --workspace` so `Cargo.lock` records it, merge to `main` and push a matching tag such as `v0.1.0`; the Release workflow runs the checks, builds the x86-64 download and publishes it. A tag with a suffix, such as `v0.2.0-rc.1`, becomes a pre-release. Run the Release workflow by hand to try the packaging without publishing.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The release download also contains Proton's libraries, which are MIT-licensed by Proton AG; see [proto/LICENSE.md](proto/LICENSE.md).
