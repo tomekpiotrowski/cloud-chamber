@@ -205,7 +205,7 @@ lets_expect! {
 
     expect(notification_text("report.pdf", "network down")) as an_upload_failure_notification {
         to name_the_file_and_error {
-            equal(("Gluon cannot upload report.pdf".to_owned(), "network down".to_owned()))
+            equal(("Cloud Chamber cannot upload report.pdf".to_owned(), "network down".to_owned()))
         }
     }
 }

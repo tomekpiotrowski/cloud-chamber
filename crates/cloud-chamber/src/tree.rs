@@ -372,7 +372,9 @@ impl Tree {
             let occupied_by_local = listing
                 .get(&name)
                 .and_then(|existing| self.nodes.get(existing))
-                .is_some_and(|existing| is_local_id(&existing.id) && existing.id != self.nodes[&inode].id);
+                .is_some_and(|existing| {
+                    is_local_id(&existing.id) && existing.id != self.nodes[&inode].id
+                });
             if !occupied_by_local {
                 listing.insert(name.clone(), inode);
             }

@@ -20,7 +20,7 @@ use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use super::{Api, Error, LoginPrompt, Persist, Session, SessionManager, login_at};
 use crate::{APP_VERSION, http_client};
 
-const USER: &str = "gluon-test";
+const USER: &str = "cloud-chamber-test";
 const PASSWORD: &str = "local-test-password";
 const EMPTY_CACHE_KEY: [u8; 32] = [0; 32];
 const KEY_PASSWORD: [u8; 31] = [7; 31];

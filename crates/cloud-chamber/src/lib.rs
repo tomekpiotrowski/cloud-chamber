@@ -117,8 +117,14 @@ impl Drive for DriveClient {
         target_parent: &str,
         target_name: &str,
     ) -> Result<(), DriveError> {
-        self.move_node(node, current_parent, current_name, target_parent, target_name)
-            .await
+        self.move_node(
+            node,
+            current_parent,
+            current_name,
+            target_parent,
+            target_name,
+        )
+        .await
     }
 
     async fn trash(&self, node: &str) -> Result<(), DriveError> {
@@ -173,7 +179,7 @@ impl Error {
                 Errno::EIO
             }
             error => {
-                warn!(%error, "gluon filesystem operation failed");
+                warn!(%error, "cloud-chamber filesystem operation failed");
                 Errno::EIO
             }
         }

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use account::{SessionManager, SessionStore, http_client};
+use cloud_chamber::{Cache, MountOptions, mount, pending_summary};
 use drive_sdk::{DriveClient, NodeKind};
-use gluon::{Cache, MountOptions, mount, pending_summary};
 use hex::encode;
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
@@ -15,10 +15,10 @@ use tokio::test;
 use tokio::time::{sleep, timeout};
 
 #[test]
-#[ignore = "uses the saved Proton session and the gluon-test folder"]
+#[ignore = "uses the saved Proton session and the cloud-chamber-test folder"]
 async fn proton_downloads_match_known_hashes() {
-    let checksums =
-        var_os("GLUON_TEST_CHECKSUMS").expect("set GLUON_TEST_CHECKSUMS to a local sha256sum file");
+    let checksums = var_os("CLOUD_CHAMBER_TEST_CHECKSUMS")
+        .expect("set CLOUD_CHAMBER_TEST_CHECKSUMS to a local sha256sum file");
     let checksums = read_to_string(checksums).unwrap();
     assert!(
         !checksums.trim().is_empty(),
@@ -26,7 +26,10 @@ async fn proton_downloads_match_known_hashes() {
     );
 
     let store = SessionStore;
-    let session = store.load().unwrap().expect("run gluon login first");
+    let session = store
+        .load()
+        .unwrap()
+        .expect("run cloud-chamber login first");
     let session = SessionManager::new(http_client().unwrap(), session, Some(store));
     let temp = tempdir().unwrap();
     let client = DriveClient::connect(session, &temp.path().join("metadata.sqlite"), None)
@@ -40,10 +43,10 @@ async fn proton_downloads_match_known_hashes() {
         .into_iter()
         .find(|node| {
             !node.trashed
-                && node.name.as_deref() == Some("gluon-test")
+                && node.name.as_deref() == Some("cloud-chamber-test")
                 && matches!(node.kind, NodeKind::Folder)
         })
-        .expect("create the gluon-test folder under My Files");
+        .expect("create the cloud-chamber-test folder under My Files");
     let files = client.folder_children(&test_folder.id).await.unwrap();
 
     for line in checksums.lines().filter(|line| !line.trim().is_empty()) {
@@ -73,10 +76,13 @@ async fn proton_downloads_match_known_hashes() {
 }
 
 #[test]
-#[ignore = "uses the saved Proton session and the gluon-test folder"]
+#[ignore = "uses the saved Proton session and the cloud-chamber-test folder"]
 async fn proton_writes_round_trip() {
     let store = SessionStore;
-    let session = store.load().unwrap().expect("run gluon login first");
+    let session = store
+        .load()
+        .unwrap()
+        .expect("run cloud-chamber login first");
     let session = SessionManager::new(http_client().unwrap(), session, Some(store));
     let temp = tempdir().unwrap();
     let client = DriveClient::connect(session, &temp.path().join("metadata.sqlite"), None)
@@ -90,10 +96,10 @@ async fn proton_writes_round_trip() {
         .into_iter()
         .find(|node| {
             !node.trashed
-                && node.name.as_deref() == Some("gluon-test")
+                && node.name.as_deref() == Some("cloud-chamber-test")
                 && matches!(node.kind, NodeKind::Folder)
         })
-        .expect("create the gluon-test folder under My Files");
+        .expect("create the cloud-chamber-test folder under My Files");
 
     let mount_point = temp.path().join("mount");
     create_dir(&mount_point).unwrap();
@@ -119,7 +125,7 @@ async fn proton_writes_round_trip() {
         .unwrap()
         .as_secs();
     let run_name = format!("write-check-{stamp}");
-    let run_dir = mount_point.join("gluon-test").join(&run_name);
+    let run_dir = mount_point.join("cloud-chamber-test").join(&run_name);
 
     let first_bytes = b"initial live write check".to_vec();
     let edited_bytes = b"edited live write check via rename".to_vec();

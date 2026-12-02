@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use cloud_chamber::Drive;
 use drive_sdk::{DriveEvent, Error, EventKind, Node, NodeKind, Revision, Uploaded};
-use gluon::Drive;
 use tokio::fs::{read, write};
 use tokio::sync::Notify;
 use tokio::time::sleep;
@@ -215,7 +215,13 @@ impl Drive for FakeDrive {
         self.check_online()?;
         self.node_lookups.lock().unwrap().push(id.to_owned());
         self.maybe_pause_node().await;
-        if self.unreadable_nodes.lock().unwrap().iter().any(|item| item == id) {
+        if self
+            .unreadable_nodes
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|item| item == id)
+        {
             return Ok(None);
         }
         let stale = {
@@ -312,7 +318,10 @@ impl Drive for FakeDrive {
         };
         nodes.insert(node_id.clone(), node);
         drop(nodes);
-        self.contents.lock().unwrap().insert(rev_id.clone(), data.clone());
+        self.contents
+            .lock()
+            .unwrap()
+            .insert(rev_id.clone(), data.clone());
         self.uploads.lock().unwrap().push(UploadRecord {
             parent: parent.into(),
             name: name.into(),
@@ -361,7 +370,10 @@ impl Drive for FakeDrive {
             modified,
         });
         drop(nodes);
-        self.contents.lock().unwrap().insert(rev_id.clone(), data.clone());
+        self.contents
+            .lock()
+            .unwrap()
+            .insert(rev_id.clone(), data.clone());
         self.revisions.lock().unwrap().push(RevisionRecord {
             node: node_id.clone(),
             base_revision: current_revision.into(),

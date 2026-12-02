@@ -668,9 +668,7 @@ mod tests {
                 None,
                 handle,
             ),
-            "upload_revision" => {
-                upload_revision_request(Some(0), "vol~file~rev", 10, None, handle)
-            }
+            "upload_revision" => upload_revision_request(Some(0), "vol~file~rev", 10, None, handle),
             "create_folder" => create_folder_request(Some(0), "vol~parent", "folder", handle),
             "move_node" => move_node_request(
                 Some(0),

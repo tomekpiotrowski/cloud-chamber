@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
+use cloud_chamber::{Cache, MountOptions, mount, pending_summary};
 use drive_sdk::{EventKind, NodeKind};
-use gluon::{Cache, MountOptions, mount, pending_summary};
 use lets_expect::lets_expect;
 use libc::{
     AT_FDCWD, EEXIST, EINVAL, EIO, EISDIR, ENOTDIR, ENOTEMPTY, ENOTSUP, RENAME_EXCHANGE,
@@ -71,7 +71,16 @@ fn renameat2(old: &Path, new: &Path, flags: u32) -> Result<(), IoError> {
     let old = CString::new(old.as_os_str().as_bytes()).unwrap();
     let new = CString::new(new.as_os_str().as_bytes()).unwrap();
     // SAFETY: Valid NUL-terminated paths passed to Linux renameat2.
-    let rc = unsafe { syscall(SYS_renameat2, AT_FDCWD, old.as_ptr(), AT_FDCWD, new.as_ptr(), flags) };
+    let rc = unsafe {
+        syscall(
+            SYS_renameat2,
+            AT_FDCWD,
+            old.as_ptr(),
+            AT_FDCWD,
+            new.as_ptr(),
+            flags,
+        )
+    };
     if rc == 0 {
         Ok(())
     } else {

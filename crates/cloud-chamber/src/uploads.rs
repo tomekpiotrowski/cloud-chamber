@@ -44,7 +44,10 @@ impl Timestamp {
                 let secs = duration.as_secs() as i64;
                 let nanos = duration.subsec_nanos();
                 if nanos == 0 {
-                    Self { secs: -secs, nanos: 0 }
+                    Self {
+                        secs: -secs,
+                        nanos: 0,
+                    }
                 } else {
                     Self {
                         secs: -secs - 1,
@@ -189,12 +192,16 @@ impl Queue {
         for id in &json_ids {
             let record_path = queue.record_path(id);
             if !data_ids.contains(id) {
-                warn!(id, "dropping an upload queue record whose data file is missing");
+                warn!(
+                    id,
+                    "dropping an upload queue record whose data file is missing"
+                );
                 let _ = remove_file(&record_path);
                 continue;
             }
             match read_to_string(&record_path).and_then(|text| {
-                from_str::<Record>(&text).map_err(|error| IoError::new(ErrorKind::InvalidData, error))
+                from_str::<Record>(&text)
+                    .map_err(|error| IoError::new(ErrorKind::InvalidData, error))
             }) {
                 Ok(record) => records.push(record),
                 Err(error) => {
@@ -421,13 +428,20 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
 
 /// Format the desktop notification title and body for a repeatedly failing upload.
 pub fn notification_text(name: &str, error: &str) -> (String, String) {
-    (format!("Gluon cannot upload {name}"), error.to_owned())
+    (
+        format!("Cloud Chamber cannot upload {name}"),
+        error.to_owned(),
+    )
 }
 
 /// Show a desktop notification using `notify-send`, logging a warning if unavailable.
 pub fn notify_upload_failure(name: &str, error: &str) {
     let (summary, body) = notification_text(name, error);
-    match Command::new("notify-send").arg(&summary).arg(&body).status() {
+    match Command::new("notify-send")
+        .arg(&summary)
+        .arg(&body)
+        .status()
+    {
         Ok(status) if status.success() => {}
         Ok(status) => warn!(%status, name, "notify-send exited with an error"),
         Err(error) => warn!(%error, name, "could not run notify-send for upload failure"),

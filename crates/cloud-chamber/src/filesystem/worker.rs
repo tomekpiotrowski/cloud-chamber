@@ -338,23 +338,21 @@ async fn run_move_job(state: &Arc<State>, notifier: &Notifier, job: &UploadJob) 
         Ok(()) => finish_move(state, notifier, job).await,
         Err(DriveError::Cancelled) => clear_uploading(state, &job.node_key, job.id),
         Err(DriveError::NameExists) => resolve_move_conflict(state, notifier, job).await,
-        Err(DriveError::ParentMissing) => {
-            match state.drive.node(node).await {
-                Ok(Some(remote))
-                    if !remote.trashed
-                        && remote.parent.as_deref() == Some(target_parent.as_str())
-                        && remote.name.as_deref() == Some(target_name.as_str()) =>
-                {
-                    finish_move(state, notifier, job).await;
-                }
-                Ok(None) => relocate_trashed_move(state, notifier, job).await,
-                Ok(Some(remote)) if remote.trashed => {
-                    relocate_trashed_move(state, notifier, job).await;
-                }
-                Ok(Some(_)) => resolve_move_missing_parent(state, notifier, job).await,
-                Err(error) => record_failure(state, job, error.to_string()).await,
+        Err(DriveError::ParentMissing) => match state.drive.node(node).await {
+            Ok(Some(remote))
+                if !remote.trashed
+                    && remote.parent.as_deref() == Some(target_parent.as_str())
+                    && remote.name.as_deref() == Some(target_name.as_str()) =>
+            {
+                finish_move(state, notifier, job).await;
             }
-        }
+            Ok(None) => relocate_trashed_move(state, notifier, job).await,
+            Ok(Some(remote)) if remote.trashed => {
+                relocate_trashed_move(state, notifier, job).await;
+            }
+            Ok(Some(_)) => resolve_move_missing_parent(state, notifier, job).await,
+            Err(error) => record_failure(state, job, error.to_string()).await,
+        },
         Err(error) => record_failure(state, job, error.to_string()).await,
     }
 }
@@ -379,8 +377,9 @@ async fn finish_move(state: &Arc<State>, notifier: &Notifier, job: &UploadJob) {
         {
             let target_parent = target_parent.clone();
             let target_name = target_name.clone();
-            let needs_upload =
-                *upload_contents || entry.content_version != job.content_version || entry.writers > 0;
+            let needs_upload = *upload_contents
+                || entry.content_version != job.content_version
+                || entry.writers > 0;
             tree.clear_pending_move(&job.node_key);
             changes.extend(tree.move_entry(&job.node_key, &target_parent, &target_name));
             if !needs_upload && entry.version == job.version {
@@ -560,10 +559,11 @@ async fn finish_upload(
     let cache = state.cache.clone();
     let revision_for_cache = uploaded.revision.clone();
     let file_for_cache = job.file.clone();
-    if let Err(error) = spawn_blocking(move || cache.store_from(&revision_for_cache, &file_for_cache))
-        .await
-        .map_err(|error| error.to_string())
-        .and_then(|result| result.map_err(|error| error.to_string()))
+    if let Err(error) =
+        spawn_blocking(move || cache.store_from(&revision_for_cache, &file_for_cache))
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|result| result.map_err(|error| error.to_string()))
     {
         warn!(%error, "could not store uploaded file in the download cache");
     }
@@ -597,8 +597,7 @@ async fn finish_upload(
         let mut tree = state.tree.lock().unwrap();
         let mut pending = state.pending.lock().unwrap();
         if let Some(entry) = pending.get(&job.node_key) {
-            let content_changed =
-                entry.content_version != job.content_version || entry.writers > 0;
+            let content_changed = entry.content_version != job.content_version || entry.writers > 0;
             match &job.record.target {
                 Target::New {
                     parent: uploaded_parent,
@@ -606,10 +605,13 @@ async fn finish_upload(
                 } => {
                     let desired_parent = entry.record.target.parent().to_owned();
                     let desired_name = entry.record.target.name().to_owned();
-                    let moved = desired_parent != *uploaded_parent
-                        || desired_name != *uploaded_name;
+                    let moved =
+                        desired_parent != *uploaded_parent || desired_name != *uploaded_name;
 
-                    if moved && desired_parent != *uploaded_parent && tree.inode(uploaded_parent).is_none() {
+                    if moved
+                        && desired_parent != *uploaded_parent
+                        && tree.inode(uploaded_parent).is_none()
+                    {
                         // A remote trash event removed the old parent folder
                         // and already relocated this queue entry while the
                         // upload finished. Trash the orphaned upload and let
@@ -636,21 +638,15 @@ async fn finish_upload(
                             .pending_attrs(&job.node_key)
                             .map(|attrs| attrs.size)
                             .unwrap_or(size);
-                        let current_modified = entry
-                            .record
-                            .modified_time()
-                            .unwrap_or_else(SystemTime::now);
+                        let current_modified =
+                            entry.record.modified_time().unwrap_or_else(SystemTime::now);
 
                         remote_node.parent = Some(desired_parent.clone());
                         remote_node.name = Some(desired_name.clone());
                         tree.set_pending_move(&uploaded.node, &desired_parent, &desired_name);
                         changes.extend(tree.bind(&job.node_key, remote_node));
                         if content_changed {
-                            tree.set_pending_attrs(
-                                &uploaded.node,
-                                current_size,
-                                current_modified,
-                            );
+                            tree.set_pending_attrs(&uploaded.node, current_size, current_modified);
                         }
                         entry.record.target = Target::Move {
                             node: uploaded.node.clone(),
@@ -678,10 +674,8 @@ async fn finish_upload(
                             .pending_attrs(&job.node_key)
                             .map(|attrs| attrs.size)
                             .unwrap_or(size);
-                        let current_modified = entry
-                            .record
-                            .modified_time()
-                            .unwrap_or_else(SystemTime::now);
+                        let current_modified =
+                            entry.record.modified_time().unwrap_or_else(SystemTime::now);
                         entry.record.target = Target::Revision {
                             node: uploaded.node.clone(),
                             base_revision: uploaded.revision.clone(),
@@ -715,10 +709,8 @@ async fn finish_upload(
                             .pending_attrs(&job.node_key)
                             .map(|attrs| attrs.size)
                             .unwrap_or(size);
-                        let current_modified = entry
-                            .record
-                            .modified_time()
-                            .unwrap_or_else(SystemTime::now);
+                        let current_modified =
+                            entry.record.modified_time().unwrap_or_else(SystemTime::now);
                         entry.record.target = Target::Revision {
                             node: uploaded.node.clone(),
                             base_revision: uploaded.revision.clone(),

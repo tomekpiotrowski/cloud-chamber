@@ -78,7 +78,14 @@ impl Drive for StubDrive {
         Err(DriveError::Cancelled)
     }
 
-    async fn move_node(&self, _: &str, _: &str, _: &str, _: &str, _: &str) -> Result<(), DriveError> {
+    async fn move_node(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<(), DriveError> {
         Err(DriveError::Cancelled)
     }
 

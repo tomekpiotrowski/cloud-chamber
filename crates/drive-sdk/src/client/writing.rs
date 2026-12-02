@@ -84,13 +84,8 @@ impl DriveClient {
         let path = path.to_str().ok_or(Error::InvalidPath)?.to_owned();
         let current_revision = current_revision.to_owned();
         self.operation(|token| async move {
-            let request = upload_revision_request(
-                self.native(),
-                &current_revision,
-                size,
-                modified,
-                token,
-            );
+            let request =
+                upload_revision_request(self.native(), &current_revision, size, modified, token);
             self.run_upload(request, &path, token)
                 .await
                 .map_err(upload_revision_error)

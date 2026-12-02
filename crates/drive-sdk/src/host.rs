@@ -124,7 +124,7 @@ fn send_reply(handle: isize, result: Result<Any, Error>) {
                 _ => ErrorDomain::Undefined,
             };
             Reply::Error(SdkError {
-                r#type: Some("gluon".into()),
+                r#type: Some("cloud-chamber".into()),
                 message: Some(error.to_string()),
                 domain: Some(domain.into()),
                 ..SdkError::default()

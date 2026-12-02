@@ -117,9 +117,15 @@ struct UploadFileFields {
 
 fn upload_file_fields() -> UploadFileFields {
     let time = UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_789);
-    let Payload::DriveClientGetFileUploader(request) =
-        upload_file_request(Some(7), "vol~parent", "notes.txt", "text/plain", 42, Some(time), 9)
-    else {
+    let Payload::DriveClientGetFileUploader(request) = upload_file_request(
+        Some(7),
+        "vol~parent",
+        "notes.txt",
+        "text/plain",
+        42,
+        Some(time),
+        9,
+    ) else {
         panic!("unexpected payload");
     };
     UploadFileFields {
@@ -282,7 +288,7 @@ lets_expect! {
         }
 
         when the_network_is_unreachable {
-            let error = sdk_error(ErrorDomain::Network, "gluon", "dns error", None, None);
+            let error = sdk_error(ErrorDomain::Network, "cloud-chamber", "dns error", None, None);
             to match_pattern!(Error::Network(_))
         }
 

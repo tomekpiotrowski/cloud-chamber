@@ -1,5 +1,5 @@
 [package]
-name = "gluon"
+name = "cloud-chamber"
 version.workspace = true
 edition.workspace = true
 

@@ -8,8 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use account::Error as AccountError;
 use async_trait::async_trait;
+use cloud_chamber::{Drive, Error as MountError, UploadSummary};
 use drive_sdk::{DriveEvent, Error as DriveError, Node, NodeKind, Revision, Uploaded};
-use gluon::{Drive, Error as MountError, UploadSummary};
 use lets_expect::lets_expect;
 use tempfile::tempdir;
 use tokio::sync::Notify;
@@ -108,7 +108,14 @@ impl Drive for Folders {
         Err(DriveError::Cancelled)
     }
 
-    async fn move_node(&self, _: &str, _: &str, _: &str, _: &str, _: &str) -> Result<(), DriveError> {
+    async fn move_node(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<(), DriveError> {
         Err(DriveError::Cancelled)
     }
 
@@ -299,11 +306,11 @@ lets_expect! { #tokio_test
 
     expect(Error::PendingUploads(count).to_string()) as the_pending_uploads_logout_error {
         when(count = 1) as one_upload_is_pending {
-            to use_singular { equal("1 upload is still pending. Wait for uploads to finish or run gluon logout --discard-pending.".to_owned()) }
+            to use_singular { equal("1 upload is still pending. Wait for uploads to finish or run cloud-chamber logout --discard-pending.".to_owned()) }
         }
 
         when(count = 3) as several_uploads_are_pending {
-            to use_plural { equal("3 uploads are still pending. Wait for uploads to finish or run gluon logout --discard-pending.".to_owned()) }
+            to use_plural { equal("3 uploads are still pending. Wait for uploads to finish or run cloud-chamber logout --discard-pending.".to_owned()) }
         }
     }
 

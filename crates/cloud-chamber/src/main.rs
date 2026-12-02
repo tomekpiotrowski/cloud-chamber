@@ -16,12 +16,12 @@ use account::{
     Error as AccountError, LoginPrompt, SessionManager, SessionStore, http_client, login,
 };
 use clap::{Parser, Subcommand};
-use drive_sdk::{DriveClient, Error as DriveError, Node, NodeKind};
-use getrandom::fill;
-use gluon::{
+use cloud_chamber::{
     Cache, Drive, Error as MountError, MountOptions, UploadSummary, create_private_dir,
     discard_pending, mount, pending_summary,
 };
+use drive_sdk::{DriveClient, Error as DriveError, Node, NodeKind};
+use getrandom::fill;
 use rpassword::prompt_password;
 use thiserror::Error;
 use tokio::select;
@@ -74,15 +74,17 @@ enum Error {
     Mount(#[from] MountError),
     #[error(transparent)]
     Io(#[from] IoError),
-    #[error("no session is saved. Run gluon login.")]
+    #[error("no session is saved. Run cloud-chamber login.")]
     NoSession,
     #[error("could not locate your home directory")]
     NoHome,
     #[error("the requested Drive folder does not exist")]
     MissingFolder,
-    #[error("another gluon command is using the session. Stop gluon.service and try again.")]
+    #[error(
+        "another cloud-chamber command is using the session. Stop cloud-chamber.service and try again."
+    )]
     SessionBusy,
-    #[error("{count} upload{verb} still pending. Wait for uploads to finish or run gluon logout --discard-pending.", count = .0, verb = if *.0 == 1 { " is" } else { "s are" })]
+    #[error("{count} upload{verb} still pending. Wait for uploads to finish or run cloud-chamber logout --discard-pending.", count = .0, verb = if *.0 == 1 { " is" } else { "s are" })]
     PendingUploads(usize),
 }
 
@@ -114,10 +116,10 @@ impl Paths {
             .ok_or(Error::NoHome)?;
         let cache = absolute_env("XDG_CACHE_HOME")
             .unwrap_or_else(|| home.join(".cache"))
-            .join("gluon");
+            .join("cloud-chamber");
         let state = absolute_env("XDG_STATE_HOME")
             .unwrap_or_else(|| home.join(".local/state"))
-            .join("gluon");
+            .join("cloud-chamber");
         Ok(Self { home, cache, state })
     }
 
@@ -226,7 +228,7 @@ async fn main() -> ExitCode {
     match run(args.command).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("gluon: {error}");
+            eprintln!("cloud-chamber: {error}");
             error.exit_code()
         }
     }
@@ -439,7 +441,7 @@ fn is_mounted(path: &Path) -> Result<bool, IoError> {
         let filesystem = fields
             .find(|field| *field == b"-")
             .and_then(|_| fields.next());
-        filesystem == Some(b"fuse.gluon".as_slice()) && unescape_path(mount_point) == path
+        filesystem == Some(b"fuse.cloud-chamber".as_slice()) && unescape_path(mount_point) == path
     }))
 }
 

@@ -25,8 +25,8 @@ use libc::{O_APPEND, O_EXCL, O_TRUNC};
 use rustix::process::{getegid, geteuid};
 use tokio::runtime::Handle;
 use tokio::select;
-use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio::sync::oneshot::{Receiver, channel};
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio::task::{JoinHandle, spawn, spawn_blocking};
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, timeout};
 use tokio_util::sync::CancellationToken;
@@ -181,7 +181,7 @@ impl Drop for Mount {
         self.events.abort();
         self.eviction.abort();
         if let Err(error) = self.unmounter.unmount() {
-            warn!(%error, "could not unmount gluon");
+            warn!(%error, "could not unmount cloud-chamber");
         }
     }
 }
@@ -229,8 +229,8 @@ pub async fn mount(
         MountOption::DefaultPermissions,
         MountOption::NoDev,
         MountOption::NoSuid,
-        MountOption::FSName("gluon".into()),
-        MountOption::Subtype("gluon".into()),
+        MountOption::FSName("cloud-chamber".into()),
+        MountOption::Subtype("cloud-chamber".into()),
     ];
     let mut session = Session::new(filesystem, mount_point, &config)?;
     let notifier = session.notifier();
@@ -238,7 +238,7 @@ pub async fn mount(
     // A plain thread, so that a file left open cannot delay the runtime's exit.
     let (finished, session_result) = channel();
     ThreadBuilder::new()
-        .name("gluon-fuse".into())
+        .name("cloud-chamber-fuse".into())
         .spawn(move || {
             let _ = finished.send(session.run());
         })?;
@@ -860,7 +860,11 @@ impl State {
         let append = open_file.append;
         let len = data.len();
         let new_size = spawn_blocking(move || -> Result<u64, IoError> {
-            let target_offset = if append { file.metadata()?.len() } else { offset };
+            let target_offset = if append {
+                file.metadata()?.len()
+            } else {
+                offset
+            };
             write_all_at(&file, &data, target_offset)?;
             Ok(file.metadata()?.len())
         })
@@ -1585,13 +1589,14 @@ impl State {
             let mut pending = self.pending.lock().unwrap();
             tree.clear_pending_move(node_id);
             tree.move_entry(node_id, dst_parent_id, newname);
-            let remove_move_only = matches!(
-                pending.get(node_id).map(|entry| &entry.record.target),
-                Some(Target::Move {
-                    upload_contents: false,
-                    ..
-                })
-            ) && pending.get(node_id).is_some_and(|entry| entry.writers == 0);
+            let remove_move_only =
+                matches!(
+                    pending.get(node_id).map(|entry| &entry.record.target),
+                    Some(Target::Move {
+                        upload_contents: false,
+                        ..
+                    })
+                ) && pending.get(node_id).is_some_and(|entry| entry.writers == 0);
             if remove_move_only {
                 if let Some(mut entry) = pending.remove(node_id) {
                     if let Some(active) = entry.uploading.take() {
@@ -1738,12 +1743,17 @@ impl State {
 
             let saved_sizes: HashMap<String, u64> = pending
                 .keys()
-                .filter_map(|key| tree.pending_attrs(key).map(|attrs| (key.clone(), attrs.size)))
+                .filter_map(|key| {
+                    tree.pending_attrs(key)
+                        .map(|attrs| (key.clone(), attrs.size))
+                })
                 .collect();
 
             let (mut changes, removed_nodes) = tree.remove_subtree(id);
-            let mut removed_set: HashSet<String> =
-                removed_nodes.iter().map(|(node_id, _)| node_id.clone()).collect();
+            let mut removed_set: HashSet<String> = removed_nodes
+                .iter()
+                .map(|(node_id, _)| node_id.clone())
+                .collect();
             removed_set.insert(id.to_owned());
             {
                 let mut alive = self.alive_parents.lock().unwrap();
@@ -1756,7 +1766,8 @@ impl State {
             let affected_keys: Vec<String> = pending
                 .iter()
                 .filter_map(|(key, entry)| {
-                    if removed_set.contains(key) || removed_set.contains(entry.record.target.parent())
+                    if removed_set.contains(key)
+                        || removed_set.contains(entry.record.target.parent())
                     {
                         Some(key.clone())
                     } else {
@@ -1774,23 +1785,19 @@ impl State {
                 }
                 let old_parent = entry.record.target.parent().to_owned();
                 let original_name = entry.record.target.name().to_owned();
-                let target_parent = if removed_set.contains(&old_parent)
-                    || tree.inode(&old_parent).is_none()
-                {
-                    self.root_id.clone()
-                } else {
-                    old_parent
-                };
+                let target_parent =
+                    if removed_set.contains(&old_parent) || tree.inode(&old_parent).is_none() {
+                        self.root_id.clone()
+                    } else {
+                        old_parent
+                    };
                 let free_name = unique_local_conflict_name(&tree, &target_parent, &original_name);
                 let size = saved_sizes
                     .get(&key)
                     .copied()
                     .or_else(|| entry.file.metadata().ok().map(|meta| meta.len()))
                     .unwrap_or(0);
-                let modified = entry
-                    .record
-                    .modified_time()
-                    .unwrap_or_else(SystemTime::now);
+                let modified = entry.record.modified_time().unwrap_or_else(SystemTime::now);
                 let queue_id = entry.record.id.clone();
 
                 warn!(
@@ -1875,7 +1882,10 @@ impl State {
 
 fn validate_name(name: &OsStr) -> Result<&str, Error> {
     let name = name.to_str().ok_or(Error::InvalidArgument)?;
-    if name.is_empty() || name.len() > 255 || matches!(name, "." | "..") || name.contains(['/', '\0'])
+    if name.is_empty()
+        || name.len() > 255
+        || matches!(name, "." | "..")
+        || name.contains(['/', '\0'])
     {
         return Err(Error::InvalidArgument);
     }
@@ -2077,7 +2087,13 @@ impl Filesystem for DriveFs {
         self.runtime.spawn(async move {
             match state.create(parent, &name, OpenFlags(flags)).await {
                 Ok((ttl, attr, handle)) => {
-                    reply.created(&ttl, &attr, Generation(0), handle, FopenFlags::FOPEN_DIRECT_IO);
+                    reply.created(
+                        &ttl,
+                        &attr,
+                        Generation(0),
+                        handle,
+                        FopenFlags::FOPEN_DIRECT_IO,
+                    );
                 }
                 Err(error) => reply.error(error.errno()),
             }
@@ -2143,14 +2159,7 @@ impl Filesystem for DriveFs {
         });
     }
 
-    fn flush(
-        &self,
-        _: &Request,
-        _: INodeNo,
-        handle: FileHandle,
-        _: LockOwner,
-        reply: ReplyEmpty,
-    ) {
+    fn flush(&self, _: &Request, _: INodeNo, handle: FileHandle, _: LockOwner, reply: ReplyEmpty) {
         let needs_sync = self
             .state
             .files
@@ -2171,14 +2180,7 @@ impl Filesystem for DriveFs {
         });
     }
 
-    fn fsync(
-        &self,
-        _: &Request,
-        _: INodeNo,
-        handle: FileHandle,
-        _: bool,
-        reply: ReplyEmpty,
-    ) {
+    fn fsync(&self, _: &Request, _: INodeNo, handle: FileHandle, _: bool, reply: ReplyEmpty) {
         let needs_sync = self
             .state
             .files
@@ -2282,22 +2284,17 @@ impl Filesystem for DriveFs {
         let name = name.to_os_string();
         let newname = newname.to_os_string();
         self.runtime.spawn(async move {
-            match state.rename(parent, &name, newparent, &newname, flags).await {
+            match state
+                .rename(parent, &name, newparent, &newname, flags)
+                .await
+            {
                 Ok(()) => reply.ok(),
                 Err(error) => reply.error(error.errno()),
             }
         });
     }
 
-    fn symlink(
-        &self,
-        _: &Request,
-        _: INodeNo,
-        _: &OsStr,
-        _: &Path,
-        _: Owner,
-        reply: ReplyEntry,
-    ) {
+    fn symlink(&self, _: &Request, _: INodeNo, _: &OsStr, _: &Path, _: Owner, reply: ReplyEntry) {
         reply.error(Errno::ENOTSUP);
     }
 

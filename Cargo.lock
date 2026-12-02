@@ -678,6 +678,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "cloud-chamber"
+version = "0.1.0-alpha"
+dependencies = [
+ "account",
+ "async-trait",
+ "chrono",
+ "clap",
+ "drive-sdk",
+ "fuser",
+ "getrandom 0.4.3",
+ "hex",
+ "lets_expect",
+ "libc",
+ "rpassword",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "zeroize",
+]
+
+[[package]]
 name = "cmac"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1527,34 +1555,6 @@ name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
-
-[[package]]
-name = "gluon"
-version = "0.1.0-alpha"
-dependencies = [
- "account",
- "async-trait",
- "chrono",
- "clap",
- "drive-sdk",
- "fuser",
- "getrandom 0.4.3",
- "hex",
- "lets_expect",
- "libc",
- "rpassword",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "zeroize",
-]
 
 [[package]]
 name = "gopenpgp-sys"
