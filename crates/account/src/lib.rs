@@ -18,8 +18,12 @@ use tokio::task::JoinError;
 pub enum Error {
     #[error("Proton account request failed")]
     Network(#[source] HttpError),
-    #[error("Proton account request returned HTTP {status} (code {code})")]
-    Rejected { status: StatusCode, code: u32 },
+    #[error("Proton account request returned HTTP {status} (code {code}){}", reason(.message))]
+    Rejected {
+        status: StatusCode,
+        code: u32,
+        message: Option<String>,
+    },
     #[error("Proton requires human verification. Sign in through the website or try again later.")]
     HumanVerification,
     #[error("Proton rejected the sign-in details")]
@@ -56,4 +60,39 @@ pub enum Error {
     AccountResponse(#[source] JsonError),
     #[error("the local account operation could not finish")]
     Worker(#[from] JoinError),
+}
+
+/// Proton's explanation of a rejection, formatted to follow the status and code.
+///
+/// Without it the user sees only a number and cannot tell, for example, a wrong password from a
+/// malformed request.
+fn reason(message: &Option<String>) -> String {
+    message
+        .as_deref()
+        .filter(|message| !message.is_empty())
+        .map_or_else(String::new, |message| format!(": {message}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use lets_expect::lets_expect;
+    use reqwest::StatusCode;
+
+    use super::Error;
+
+    lets_expect! {
+        expect(Error::Rejected { status: StatusCode::BAD_REQUEST, code: 2064, message }.to_string()) as a_rejection {
+            let message = Some("Invalid section name".to_string());
+
+            to equal("Proton account request returned HTTP 400 Bad Request (code 2064): Invalid section name".to_string())
+
+            when(message = None) as proton_gave_no_reason {
+                to equal("Proton account request returned HTTP 400 Bad Request (code 2064)".to_string())
+            }
+
+            when(message = Some(String::new())) as the_reason_is_empty {
+                to equal("Proton account request returned HTTP 400 Bad Request (code 2064)".to_string())
+            }
+        }
+    }
 }

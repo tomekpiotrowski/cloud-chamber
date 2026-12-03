@@ -11,7 +11,13 @@ use tokio::time::sleep;
 use crate::Error;
 
 pub const API_URL: &str = "https://drive-api.proton.me/";
-pub const APP_VERSION: &str = concat!("external-drive-cloud-chamber@", env!("CARGO_PKG_VERSION"));
+/// The app identifier sent to Proton in the `x-pm-appversion` header.
+///
+/// Proton refuses requests from clients it cannot identify.
+///
+/// Proton splits the identifier on dashes into sections, so the app name must not contain one.
+/// `external-drive-cloud-chamber` is refused with code 2064 ("Invalid section name").
+pub const APP_VERSION: &str = concat!("external-drive-cloudchamber@", env!("CARGO_PKG_VERSION"));
 
 const RETRIES: u32 = 3;
 
@@ -105,6 +111,8 @@ impl Api {
 struct ApiCode {
     #[serde(rename = "Code")]
     code: u32,
+    #[serde(rename = "Error")]
+    message: Option<String>,
 }
 
 pub(crate) async fn decode<T: DeserializeOwned>(response: Response) -> Result<T, Error> {
@@ -115,14 +123,25 @@ pub(crate) async fn decode<T: DeserializeOwned>(response: Response) -> Result<T,
         .map_err(|error| Error::Network(error.without_url()))?;
     let value: Value = match from_slice(&bytes) {
         Ok(value) => value,
-        Err(_) if !status.is_success() => return Err(Error::Rejected { status, code: 0 }),
+        Err(_) if !status.is_success() => {
+            return Err(Error::Rejected {
+                status,
+                code: 0,
+                message: None,
+            });
+        }
         Err(error) => return Err(Error::AccountResponse(error)),
     };
-    let code = from_value::<ApiCode>(value.clone()).map_or(0, |value| value.code);
+    let (code, message) =
+        from_value::<ApiCode>(value.clone()).map_or((0, None), |value| (value.code, value.message));
     match code {
         9001 => Err(Error::HumanVerification),
         1000 | 1001 if status.is_success() => from_value(value).map_err(Error::AccountResponse),
-        _ => Err(Error::Rejected { status, code }),
+        _ => Err(Error::Rejected {
+            status,
+            code,
+            message,
+        }),
     }
 }
 
@@ -133,7 +152,7 @@ mod tests {
     use lets_expect::lets_expect;
     use reqwest::header::{HeaderMap, HeaderValue, RETRY_AFTER};
 
-    use super::retry_delay;
+    use super::{APP_VERSION, retry_delay};
 
     fn headers(retry_after: Option<&'static str>) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -147,7 +166,34 @@ mod tests {
         Duration::from_secs(seconds)
     }
 
+    /// Whether `identifier` has the form Proton accepts: `<platform>-<product>-<app>@<version>`.
+    fn proton_accepts(identifier: &str) -> bool {
+        let Some((name, version)) = identifier.split_once('@') else {
+            return false;
+        };
+        let sections: Vec<&str> = name.split('-').collect();
+        let version_parts: Vec<&str> = version.split('.').collect();
+        matches!(sections.as_slice(), ["external", "drive", app] if !app.is_empty())
+            && version_parts.len() == 3
+            && version_parts
+                .iter()
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+    }
+
     lets_expect! {
+        expect(proton_accepts(identifier)) as an_app_identifier {
+            let identifier = APP_VERSION;
+
+            to be_true
+
+            when(identifier = "external-drive-cloud-chamber@0.1.0") as the_app_name_has_a_dash to be_false
+            when(identifier = "external-drive-cloudchamber") as the_version_is_missing to be_false
+            when(identifier = "external-drive-cloudchamber@0.1") as the_version_is_short to be_false
+            when(identifier = "external-drive-cloudchamber@0.1.0-dev") as the_version_has_a_suffix to be_false
+            when(identifier = "external-drive-@0.1.0") as the_app_name_is_empty to be_false
+            when(identifier = "web-drive-cloudchamber@0.1.0") as the_platform_is_wrong to be_false
+        }
+
         expect(retry_delay(&headers(retry_after), attempt)) as the_delay_before_a_retry {
             let retry_after = None;
             let attempt = 0;
