@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "account"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.4.3",
  "httpdate",
@@ -679,7 +679,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "cloud-chamber"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "account",
  "async-trait",
@@ -1102,7 +1102,7 @@ dependencies = [
 
 [[package]]
 name = "drive-sdk"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "account",
  "bytes",
